@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#15171a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -621,6 +624,8 @@ function renderSet(){
    <div class="row"><label>Ajustar cargas con mi rendimiento<small>Sugiere la carga de cada serie y actualiza tu 1RM al acabar la sesión</small></label><span class="seg"><button data-act="auto" data-v="1" aria-pressed="${S.prefs.auto!==false}">Sí</button><button data-act="auto" data-v="0" aria-pressed="${S.prefs.auto===false}">No</button></span></div>
    ${Object.keys(GRP).map(g=>`<div class="row"><label>${GRP[g].n}<small>${GRP[g].s}</small></label><span class="seg"><button data-act="grp" data-g="${g}" data-v="0" aria-pressed="${!isHid(g)}">Hacer</button><button data-act="grp" data-g="${g}" data-v="1" aria-pressed="${isHid(g)}">Quitar</button></span></div>`).join('')}
    <div class="row"><span>Aviso al acabar el descanso</span><span class="seg"><button data-act="sound" data-v="1" aria-pressed="${!!S.prefs.sound}">Sí</button><button data-act="sound" data-v="0" aria-pressed="${!S.prefs.sound}">No</button></span></div></div>`;
+  const standalone=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
+  if(!standalone&&location.protocol==='https:'&&!/claude/.test(location.hostname))h+=`<h2>Instalar en el móvil</h2><div class="box" style="padding:14px">${installEvt?`<button class="btn" style="width:100%" data-act="install">Instalar Mi entreno</button>`:`<p style="margin:0">En iPhone: botón Compartir → <b>Añadir a pantalla de inicio</b>. En Android: menú ⋮ → <b>Instalar aplicación</b>.</p>`}<p class="sync" style="margin:8px 0 0">Instalada se abre a pantalla completa y funciona sin conexión.</p></div>`;
   h+=`<h2>Copia de seguridad</h2><p class="sync" id="syncMsg">${esc(syncMsg)}</p><div class="box" style="padding:14px">
    <div class="sact" style="margin:0 0 10px"><button class="btn" data-act="copy">Copiar datos</button><button class="btn" data-act="restore">Restaurar</button></div>
    <textarea id="bk" placeholder="Pega aquí una copia para restaurarla, o pulsa Copiar datos para llevártela."></textarea></div>
@@ -696,6 +701,7 @@ document.addEventListener('click',ev=>{
   if(a==='ver'){(S.prefs.ver||(S.prefs.ver={}))[p]=t.dataset.v;touch('prefs');render();toast(t.dataset.v==='adj'?'Versión ajustada':'Versión original');return}
   if(a==='bwSave'){const v=pnum($('#bwIn').value);if(!v||v<30||v>300){toast('Escribe tu peso en kg');return}const dt=($('#bwDate')&&$('#bwDate').value)||today();(S.prefs.bw||(S.prefs.bw={}))[dt]=v;touch('prefs');render();const ad=bwAdvice(p);toast(ad?`Guardado · ${ad.rate}`:'Peso guardado');return}
   if(a==='bwDel'){if(S.prefs.bw)delete S.prefs.bw[t.dataset.v];touch('prefs');render();return}
+  if(a==='install'){if(installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;render()})}return}
   if(a==='round'){S.prefs.round=+t.dataset.v;touch('prefs');render();return}
   if(a==='auto'){S.prefs.auto=t.dataset.v==='1';touch('prefs');render();return}
   if(a==='grp'){(S.prefs.hideG||(S.prefs.hideG={}))[t.dataset.g]=t.dataset.v==='1';touch('prefs');render();return}
@@ -762,6 +768,12 @@ function merge(k,remote){
     ref(k).onSnapshot(snap=>{if(snap.metadata.hasPendingWrites)return;if(snap.metadata.fromCache)return;clearTimeout(tm);merge(k,snap.exists?snap.data():null)},
       ()=>{clearTimeout(tm);setSync('Sin sincronización; se guarda en este móvil')})});
 }catch(e){}})();
+
+/* ---------- install as app + offline (GitHub Pages) ---------- */
+let installEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(view==='set')render()});
+window.addEventListener('appinstalled',()=>{installEvt=null;toast('App instalada')});
+try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
 render();
 }
