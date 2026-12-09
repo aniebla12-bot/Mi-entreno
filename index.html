@@ -625,6 +625,8 @@ function renderSet(){
    ${Object.keys(GRP).map(g=>`<div class="row"><label>${GRP[g].n}<small>${GRP[g].s}</small></label><span class="seg"><button data-act="grp" data-g="${g}" data-v="0" aria-pressed="${!isHid(g)}">Hacer</button><button data-act="grp" data-g="${g}" data-v="1" aria-pressed="${isHid(g)}">Quitar</button></span></div>`).join('')}
    <div class="row"><label>Aviso al acabar el descanso<small>Pitido, vibración y notificación</small></label><span class="seg"><button data-act="sound" data-v="1" aria-pressed="${S.prefs.sound!==false}">Sí</button><button data-act="sound" data-v="0" aria-pressed="${S.prefs.sound===false}">No</button></span></div>
    <div class="row"><label>Pantalla encendida en el descanso<small>Así el aviso salta seguro aunque no toques el móvil</small></label><span class="seg"><button data-act="wake" data-v="1" aria-pressed="${S.prefs.wake!==false}">Sí</button><button data-act="wake" data-v="0" aria-pressed="${S.prefs.wake===false}">No</button></span></div>
+   ${pushCapable()?`<div class="row"><label>Aviso con la pantalla bloqueada<small>${pushOn()?'Activado: al acabar el descanso te llega una notificación aunque bloquees el móvil (necesita conexión)':'Te avisa al acabar el descanso aunque el móvil esté bloqueado'}</small></label>${pushOn()?`<button class="btn" data-act="pushOff">Desactivar</button>`:`<button class="btn" data-act="pushOn">Activar</button>`}</div>
+   ${pushOn()?`<div class="row"><span>Probar: bloquea el móvil y espera 15 s</span><button class="btn" data-act="pushTest">Probar</button></div>`:''}`:''}
    ${'Notification' in window?`<div class="row"><label>Notificaciones del sistema<small>${Notification.permission==='granted'?'Permitidas: saltan si bloqueas la pantalla o cambias de app':Notification.permission==='denied'?'Bloqueadas en este navegador: actívalas en los ajustes del sitio':'Sin pedir todavía'}</small></label>${Notification.permission==='default'?`<button class="btn" data-act="notif">Permitir</button>`:`<button class="btn" data-act="notifTest">Probar</button>`}</div>`:''}</div>`;
   const standalone=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
   if(!standalone&&location.protocol==='https:'&&!/claude/.test(location.hostname))h+=`<h2>Instalar en el móvil</h2><div class="box" style="padding:14px">${installEvt?`<button class="btn" style="width:100%" data-act="install">Instalar Mi entreno</button>`:`<p style="margin:0">En iPhone: botón Compartir → <b>Añadir a pantalla de inicio</b>. En Android: menú ⋮ → <b>Instalar aplicación</b>.</p>`}<p class="sync" style="margin:8px 0 0">Instalada se abre a pantalla completa y funciona sin conexión.</p></div>`;
@@ -709,6 +711,9 @@ document.addEventListener('click',ev=>{
   if(a==='grp'){(S.prefs.hideG||(S.prefs.hideG={}))[t.dataset.g]=t.dataset.v==='1';touch('prefs');render();return}
   if(a==='ptimer'){S.prefs.phoneTimer=t.dataset.v==='1';touch('prefs');render();return}
   if(a==='ptimerTest'){toast('Abriendo el Reloj con un temporizador de 10 s…');phoneTimer(10);return}
+  if(a==='pushOn'){pushEnable();return}
+  if(a==='pushOff'){pushOff();return}
+  if(a==='pushTest'){pushSend('/schedule',Date.now()+15000);toast('Bloquea el móvil: en 15 s llega el aviso');return}
   if(a==='wake'){S.prefs.wake=t.dataset.v==='1';touch('prefs');if(S.prefs.wake===false)wakeOff();render();return}
   if(a==='notif'){unlockAudio();try{Notification.requestPermission().then(()=>render())}catch(e){}return}
   if(a==='notifTest'){unlockAudio();beep();toast('Bloquea la pantalla: en 5 s llega la notificación');setTimeout(notifyEnd,5000);return}
@@ -747,6 +752,23 @@ function unlockAudio(){try{AC=AC||new(window.AudioContext||window.webkitAudioCon
 function beep(){if(S.prefs.sound===false)return;
   try{const t0=AC.currentTime;[0,.35,.7].forEach(dt=>{const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=988;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.001,t0+dt);g.gain.exponentialRampToValueAtTime(.5,t0+dt+.02);g.gain.exponentialRampToValueAtTime(.001,t0+dt+.28);o.start(t0+dt);o.stop(t0+dt+.3)})}catch(e){}
   try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(e){}}
+/* ---------- push server: rest-end notification with the screen locked ---------- */
+const PUSH_URL='__PUSH_URL__';
+const pushCapable=()=>{try{return /^https:/.test(PUSH_URL)&&'serviceWorker' in navigator&&'PushManager' in window&&location.protocol==='https:'&&!/claude/.test(location.hostname)}catch(e){return false}};
+let PUSH=(()=>{try{return JSON.parse(localStorage.getItem('entreno.push'))||{}}catch(e){return{}}})();
+const savePush=()=>{try{localStorage.setItem('entreno.push',JSON.stringify(PUSH))}catch(e){}};
+const pushOn=()=>pushCapable()&&PUSH.on&&PUSH.sub;
+const u8=s=>{const b=atob((s+'==='.slice((s.length+3)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function pushEnable(){
+  try{const perm=await Notification.requestPermission();if(perm!=='granted'){toast('Sin permiso de notificaciones');return}
+    const reg=await navigator.serviceWorker.ready;const{key}=await(await fetch(PUSH_URL+'/key')).json();
+    let sub=await reg.pushManager.getSubscription();
+    if(sub&&PUSH.key&&PUSH.key!==key){await sub.unsubscribe();sub=null}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(key)});
+    PUSH={on:true,key,sub:sub.toJSON()};savePush();toast('Avisos con pantalla bloqueada activados');render();
+  }catch(e){toast('No se pudo activar: revisa la conexión')}}
+function pushOff(){PUSH.on=false;savePush();render()}
+function pushSend(path,at){if(!pushOn())return;try{fetch(PUSH_URL+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sub:PUSH.sub,at}),keepalive:true}).catch(()=>{})}catch(e){}}
 /* Android: hand the rest to the phone's own Clock timer (experimental) */
 const isAndroid=/Android/i.test(navigator.userAgent);
 function phoneTimer(sec){try{location.href=`intent:#Intent;action=android.intent.action.SET_TIMER;i.android.intent.extra.alarm.LENGTH=${Math.max(1,Math.round(sec))};S.android.intent.extra.alarm.MESSAGE=Descanso;B.android.intent.extra.alarm.SKIP_UI=true;end`}catch(e){}}
@@ -764,9 +786,9 @@ function endRest(){if(tDone||!tEnd)return;tDone=true;clearInterval(tTick);clearT
   beep();if(document.hidden||S.prefs.notifAlways)notifyEnd();
   setTimeout(()=>{if(tDone){stopTimer()}},8000)}
 function startTimer(sec){tEnd=Date.now()+sec*1000;tDone=false;$('#timer').classList.remove('hide');document.body.classList.add('timing');$('#tin').classList.remove('end');
-  clearInterval(tTick);clearTimeout(tOut);tTick=setInterval(tick,250);tOut=setTimeout(endRest,sec*1000+50);wakeOn();tick()}
-function stopTimer(){clearInterval(tTick);clearTimeout(tOut);tEnd=0;tDone=false;wakeOff();$('#timer').classList.add('hide');document.body.classList.remove('timing')}
-function shiftTimer(ms){if(!tEnd||tDone)return;tEnd+=ms;clearTimeout(tOut);tOut=setTimeout(endRest,Math.max(0,tEnd-Date.now())+50);tick()}
+  clearInterval(tTick);clearTimeout(tOut);tTick=setInterval(tick,250);tOut=setTimeout(endRest,sec*1000+50);wakeOn();pushSend('/schedule',tEnd);tick()}
+function stopTimer(){if(tEnd&&!tDone)pushSend('/cancel');clearInterval(tTick);clearTimeout(tOut);tEnd=0;tDone=false;wakeOff();$('#timer').classList.add('hide');document.body.classList.remove('timing')}
+function shiftTimer(ms){if(!tEnd||tDone)return;tEnd+=ms;clearTimeout(tOut);tOut=setTimeout(endRest,Math.max(0,tEnd-Date.now())+50);pushSend('/schedule',tEnd);tick()}
 function tick(){if(!tEnd||tDone)return;const left=Math.round((tEnd-Date.now())/1000);
   if(left<=0){endRest();return}
   $('#tnum').innerHTML=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}<small>Descanso</small>`}

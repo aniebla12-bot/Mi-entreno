@@ -1,0 +1,11 @@
+name = "mi-entreno-push"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[[durable_objects.bindings]]
+name = "REST"
+class_name = "Rest"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Rest"]

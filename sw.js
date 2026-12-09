@@ -3,7 +3,7 @@
      y, si no hay conexión o tarda más de 4 s, la copia guardada.
    - Tipografías de Google Fonts: se guardan la primera vez (no cambian).
    - Los datos que anotas no pasan por aquí: se guardan en el navegador del móvil. */
-const CACHE = "entreno-80667baf45", CDN = "entreno-fonts-v1";
+const CACHE = "entreno-057ebbfe58", CDN = "entreno-fonts-v1";
 const SHELL = ["./", "index.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png"];
 
@@ -60,5 +60,15 @@ self.addEventListener("notificationclick", e => {
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
     for (const c of list) if ("focus" in c) return c.focus();
     return self.clients.openWindow("./");
+  }));
+});
+
+/* Aviso de fin de descanso enviado por el servidor (llega aunque el móvil esté bloqueado) */
+self.addEventListener("push", e => {
+  e.waitUntil(self.registration.showNotification("Mi entreno", {
+    body: "Descanso terminado. A por la siguiente serie.",
+    tag: "descanso", renotify: true,
+    vibrate: [400, 150, 400, 150, 400],
+    icon: "icons/icon-192.png", badge: "icons/icon-192.png"
   }));
 });
