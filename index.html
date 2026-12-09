@@ -623,7 +623,9 @@ function renderSet(){
    <div class="row"><span>Redondear cargas a</span><span class="seg">${[.5,1,2.5].map(v=>`<button data-act="round" data-v="${v}" aria-pressed="${S.prefs.round===v}">${fmt(v)}</button>`).join('')}</span></div>
    <div class="row"><label>Ajustar cargas con mi rendimiento<small>Sugiere la carga de cada serie y actualiza tu 1RM al acabar la sesión</small></label><span class="seg"><button data-act="auto" data-v="1" aria-pressed="${S.prefs.auto!==false}">Sí</button><button data-act="auto" data-v="0" aria-pressed="${S.prefs.auto===false}">No</button></span></div>
    ${Object.keys(GRP).map(g=>`<div class="row"><label>${GRP[g].n}<small>${GRP[g].s}</small></label><span class="seg"><button data-act="grp" data-g="${g}" data-v="0" aria-pressed="${!isHid(g)}">Hacer</button><button data-act="grp" data-g="${g}" data-v="1" aria-pressed="${isHid(g)}">Quitar</button></span></div>`).join('')}
-   <div class="row"><span>Aviso al acabar el descanso</span><span class="seg"><button data-act="sound" data-v="1" aria-pressed="${!!S.prefs.sound}">Sí</button><button data-act="sound" data-v="0" aria-pressed="${!S.prefs.sound}">No</button></span></div></div>`;
+   <div class="row"><label>Aviso al acabar el descanso<small>Pitido, vibración y notificación</small></label><span class="seg"><button data-act="sound" data-v="1" aria-pressed="${S.prefs.sound!==false}">Sí</button><button data-act="sound" data-v="0" aria-pressed="${S.prefs.sound===false}">No</button></span></div>
+   <div class="row"><label>Pantalla encendida en el descanso<small>Así el aviso salta seguro aunque no toques el móvil</small></label><span class="seg"><button data-act="wake" data-v="1" aria-pressed="${S.prefs.wake!==false}">Sí</button><button data-act="wake" data-v="0" aria-pressed="${S.prefs.wake===false}">No</button></span></div>
+   ${'Notification' in window?`<div class="row"><label>Notificaciones del sistema<small>${Notification.permission==='granted'?'Permitidas: saltan si bloqueas la pantalla o cambias de app':Notification.permission==='denied'?'Bloqueadas en este navegador: actívalas en los ajustes del sitio':'Sin pedir todavía'}</small></label>${Notification.permission==='default'?`<button class="btn" data-act="notif">Permitir</button>`:`<button class="btn" data-act="notifTest">Probar</button>`}</div>`:''}</div>`;
   const standalone=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
   if(!standalone&&location.protocol==='https:'&&!/claude/.test(location.hostname))h+=`<h2>Instalar en el móvil</h2><div class="box" style="padding:14px">${installEvt?`<button class="btn" style="width:100%" data-act="install">Instalar Mi entreno</button>`:`<p style="margin:0">En iPhone: botón Compartir → <b>Añadir a pantalla de inicio</b>. En Android: menú ⋮ → <b>Instalar aplicación</b>.</p>`}<p class="sync" style="margin:8px 0 0">Instalada se abre a pantalla completa y funciona sin conexión.</p></div>`;
   h+=`<h2>Copia de seguridad</h2><p class="sync" id="syncMsg">${esc(syncMsg)}</p><div class="box" style="padding:14px">
@@ -705,6 +707,9 @@ document.addEventListener('click',ev=>{
   if(a==='round'){S.prefs.round=+t.dataset.v;touch('prefs');render();return}
   if(a==='auto'){S.prefs.auto=t.dataset.v==='1';touch('prefs');render();return}
   if(a==='grp'){(S.prefs.hideG||(S.prefs.hideG={}))[t.dataset.g]=t.dataset.v==='1';touch('prefs');render();return}
+  if(a==='wake'){S.prefs.wake=t.dataset.v==='1';touch('prefs');if(S.prefs.wake===false)wakeOff();render();return}
+  if(a==='notif'){unlockAudio();try{Notification.requestPermission().then(()=>render())}catch(e){}return}
+  if(a==='notifTest'){unlockAudio();beep();toast('Bloquea la pantalla: en 5 s llega la notificación');setTimeout(notifyEnd,5000);return}
   if(a==='sound'){S.prefs.sound=t.dataset.v==='1';touch('prefs');render();return}
   if(a==='copy'){const s=JSON.stringify(S);const ta=$('#bk');ta.value=s;try{navigator.clipboard.writeText(s).then(()=>toast('Copiado al portapapeles'),()=>{ta.select();toast('Selecciona y copia el texto')})}catch(e){ta.select()}return}
   if(a==='restore'){try{const o=JSON.parse($('#bk').value);if(!o||!o.progs||!o.prefs)throw 0;const now=Date.now();o.prefs.u=now;Object.values(o.progs).forEach(x=>x.u=now);S=o;saveLocal();[...ORDER,'prefs'].forEach(queueRemote);toast('Datos restaurados');render()}catch(e){toast('Ese texto no es una copia válida')}return}
@@ -727,7 +732,7 @@ function toggleSet(btn){
   const p=S.prefs.prog,card=btn.closest('.ex'),row=btn.closest('.sr'),e=+card.dataset.e,i=+row.dataset.i,{w}=pos(),d=+card.dataset.d,k=ekey(w,d,e),st=pst(p);
   const arr=st.log[k]||(st.log[k]=[]);while(arr.length<=i)arr.push(null);const s=arr[i]=arr[i]||{};
   s.ok=!s.ok;
-  if(s.ok){row.querySelectorAll('input').forEach(inp=>{if(!inp.value&&inp.placeholder){inp.value=inp.placeholder;s[inp.dataset.f]=inp.placeholder}});s.t=Date.now();startTimer(+card.dataset.rest);unlockAudio()}
+  if(s.ok){row.querySelectorAll('input').forEach(inp=>{if(!inp.value&&inp.placeholder){inp.value=inp.placeholder;s[inp.dataset.f]=inp.placeholder}});s.t=Date.now();startTimer(+card.dataset.rest);unlockAudio();askNotif()}
   row.classList.toggle('on',s.ok);btn.setAttribute('aria-pressed',s.ok);
   const ent=entOf(p,w,P[p].blocks[blockOf(w)].days[d].ex[e]);
   card.classList.toggle('alldone',arr.length>=(ent.s||1)&&arr.slice(0,ent.s||1).every(x=>x&&x.ok));
@@ -735,15 +740,33 @@ function toggleSet(btn){
 }
 
 /* ---------- rest timer ---------- */
-let tEnd=0,tTick=null,AC=null;
+let tEnd=0,tTick=null,tOut=null,AC=null,WL=null,tDone=false;
 function unlockAudio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
-function beep(){if(!S.prefs.sound)return;try{const o=AC.createOscillator(),g=AC.createGain(),t0=AC.currentTime;o.frequency.value=880;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.001,t0);g.gain.exponentialRampToValueAtTime(.35,t0+.02);g.gain.exponentialRampToValueAtTime(.001,t0+.6);o.start(t0);o.stop(t0+.65)}catch(e){}try{navigator.vibrate&&navigator.vibrate([250,120,250])}catch(e){}}
-function startTimer(sec){tEnd=Date.now()+sec*1000;$('#timer').classList.remove('hide');document.body.classList.add('timing');$('#tin').classList.remove('end');clearInterval(tTick);tTick=setInterval(tick,250);tick()}
-function stopTimer(){clearInterval(tTick);$('#timer').classList.add('hide');document.body.classList.remove('timing')}
-function tick(){const left=Math.round((tEnd-Date.now())/1000);
-  if(left<=0){clearInterval(tTick);$('#tin').classList.add('end');$('#tnum').innerHTML=`¡A por la siguiente!<small>Descanso terminado</small>`;beep();setTimeout(()=>{if(Date.now()>=tEnd)stopTimer()},6000);return}
+function beep(){if(S.prefs.sound===false)return;
+  try{const t0=AC.currentTime;[0,.35,.7].forEach(dt=>{const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=988;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.001,t0+dt);g.gain.exponentialRampToValueAtTime(.5,t0+dt+.02);g.gain.exponentialRampToValueAtTime(.001,t0+dt+.28);o.start(t0+dt);o.stop(t0+dt+.3)})}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(e){}}
+/* keep the screen on while resting, so the page keeps running and can sound */
+async function wakeOn(){if(S.prefs.wake===false||WL)return;try{if('wakeLock' in navigator){WL=await navigator.wakeLock.request('screen');WL.addEventListener('release',()=>{WL=null})}}catch(e){WL=null}}
+function wakeOff(){try{WL&&WL.release()}catch(e){}WL=null}
+/* system notification (shows with the screen locked or the app in the background) */
+function askNotif(){try{if(S.prefs.sound!==false&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission().then(()=>{if(view==='set')render()})}catch(e){}}
+function notifyEnd(){try{if(!('Notification' in window)||Notification.permission!=='granted')return;
+  const opt={body:'Descanso terminado. A por la siguiente serie.',tag:'descanso',renotify:true,vibrate:[400,150,400,150,400],icon:'icons/icon-192.png',badge:'icons/icon-192.png',requireInteraction:false};
+  if('serviceWorker' in navigator&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification('Mi entreno',opt)).catch(()=>{});
+  else new Notification('Mi entreno',opt)}catch(e){}}
+function endRest(){if(tDone||!tEnd)return;tDone=true;clearInterval(tTick);clearTimeout(tOut);
+  $('#tin').classList.add('end');$('#tnum').innerHTML=`¡A por la siguiente!<small>Descanso terminado</small>`;
+  beep();if(document.hidden||S.prefs.notifAlways)notifyEnd();
+  setTimeout(()=>{if(tDone){stopTimer()}},8000)}
+function startTimer(sec){tEnd=Date.now()+sec*1000;tDone=false;$('#timer').classList.remove('hide');document.body.classList.add('timing');$('#tin').classList.remove('end');
+  clearInterval(tTick);clearTimeout(tOut);tTick=setInterval(tick,250);tOut=setTimeout(endRest,sec*1000+50);wakeOn();tick()}
+function stopTimer(){clearInterval(tTick);clearTimeout(tOut);tEnd=0;tDone=false;wakeOff();$('#timer').classList.add('hide');document.body.classList.remove('timing')}
+function shiftTimer(ms){if(!tEnd||tDone)return;tEnd+=ms;clearTimeout(tOut);tOut=setTimeout(endRest,Math.max(0,tEnd-Date.now())+50);tick()}
+function tick(){if(!tEnd||tDone)return;const left=Math.round((tEnd-Date.now())/1000);
+  if(left<=0){endRest();return}
   $('#tnum').innerHTML=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}<small>Descanso</small>`}
-$('#tm').onclick=()=>{tEnd-=15000;tick()};$('#tp').onclick=()=>{tEnd+=15000;tick()};$('#tx').onclick=stopTimer;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&tEnd&&!tDone){wakeOn();tick()}});
+$('#tm').onclick=()=>shiftTimer(-15000);$('#tp').onclick=()=>shiftTimer(15000);$('#tx').onclick=stopTimer;
 
 /* ---------- account sync (Claude artifact) ---------- */
 let DB=null,UID=null;const wq={};

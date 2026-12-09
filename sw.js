@@ -3,7 +3,7 @@
      y, si no hay conexión o tarda más de 4 s, la copia guardada.
    - Tipografías de Google Fonts: se guardan la primera vez (no cambian).
    - Los datos que anotas no pasan por aquí: se guardan en el navegador del móvil. */
-const CACHE = "entreno-89cfac6844", CDN = "entreno-fonts-v1";
+const CACHE = "entreno-bce5137747", CDN = "entreno-fonts-v1";
 const SHELL = ["./", "index.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png"];
 
@@ -52,4 +52,13 @@ self.addEventListener("fetch", e => {
   } else if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
     e.respondWith(cacheFirst(req));
   }
+});
+
+/* Al tocar la notificación de fin de descanso, vuelve a la app */
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    for (const c of list) if ("focus" in c) return c.focus();
+    return self.clients.openWindow("./");
+  }));
 });
