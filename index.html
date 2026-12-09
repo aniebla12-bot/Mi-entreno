@@ -783,7 +783,9 @@ function notifyEnd(){try{if(!('Notification' in window)||Notification.permission
   else new Notification('Mi entreno',opt)}catch(e){}}
 function endRest(){if(tDone||!tEnd)return;tDone=true;clearInterval(tTick);clearTimeout(tOut);
   $('#tin').classList.add('end');$('#tnum').innerHTML=`¡A por la siguiente!<small>Descanso terminado</small>`;
-  beep();if(document.hidden||S.prefs.notifAlways)notifyEnd();
+  /* if the phone was locked, the page wakes up late: the server already sent the notice, so stay quiet */
+  const late=Date.now()-tEnd>3000;
+  if(!late){beep();if(document.hidden&&!pushOn())notifyEnd()}
   setTimeout(()=>{if(tDone){stopTimer()}},8000)}
 function startTimer(sec){tEnd=Date.now()+sec*1000;tDone=false;$('#timer').classList.remove('hide');document.body.classList.add('timing');$('#tin').classList.remove('end');
   clearInterval(tTick);clearTimeout(tOut);tTick=setInterval(tick,250);tOut=setTimeout(endRest,sec*1000+50);wakeOn();pushSend('/schedule',tEnd);tick()}

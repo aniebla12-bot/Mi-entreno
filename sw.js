@@ -3,7 +3,7 @@
      y, si no hay conexión o tarda más de 4 s, la copia guardada.
    - Tipografías de Google Fonts: se guardan la primera vez (no cambian).
    - Los datos que anotas no pasan por aquí: se guardan en el navegador del móvil. */
-const CACHE = "entreno-7f18e2a3d7", CDN = "entreno-fonts-v1";
+const CACHE = "entreno-aa746f5e84", CDN = "entreno-fonts-v1";
 const SHELL = ["./", "index.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png"];
 
@@ -65,10 +65,16 @@ self.addEventListener("notificationclick", e => {
 
 /* Aviso de fin de descanso enviado por el servidor (llega aunque el móvil esté bloqueado) */
 self.addEventListener("push", e => {
-  e.waitUntil(self.registration.showNotification("Mi entreno", {
-    body: "Descanso terminado. A por la siguiente serie.",
-    tag: "descanso", renotify: true,
-    vibrate: [400, 150, 400, 150, 400],
-    icon: "icons/icon-192.png", badge: "icons/icon-192.png"
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    /* con la app abierta y a la vista, la propia app ya pita: notificación silenciosa que se cierra sola */
+    const visible = list.some(c => c.visibilityState === "visible");
+    return self.registration.showNotification("Mi entreno", {
+      body: "Descanso terminado. A por la siguiente serie.",
+      tag: "descanso", renotify: !visible, silent: visible,
+      vibrate: visible ? [] : [400, 150, 400, 150, 400],
+      icon: "icons/icon-192.png", badge: "icons/icon-192.png"
+    }).then(() => {
+      if (visible) setTimeout(() => self.registration.getNotifications({ tag: "descanso" }).then(ns => ns.forEach(n => n.close())), 3000);
+    });
   }));
 });
