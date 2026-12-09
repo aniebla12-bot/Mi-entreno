@@ -3,7 +3,7 @@
      y, si no hay conexión o tarda más de 4 s, la copia guardada.
    - Tipografías de Google Fonts: se guardan la primera vez (no cambian).
    - Los datos que anotas no pasan por aquí: se guardan en el navegador del móvil. */
-const CACHE = "entreno-057ebbfe58", CDN = "entreno-fonts-v1";
+const CACHE = "entreno-7f18e2a3d7", CDN = "entreno-fonts-v1";
 const SHELL = ["./", "index.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png"];
 

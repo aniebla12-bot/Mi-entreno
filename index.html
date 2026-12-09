@@ -753,7 +753,7 @@ function beep(){if(S.prefs.sound===false)return;
   try{const t0=AC.currentTime;[0,.35,.7].forEach(dt=>{const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=988;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.001,t0+dt);g.gain.exponentialRampToValueAtTime(.5,t0+dt+.02);g.gain.exponentialRampToValueAtTime(.001,t0+dt+.28);o.start(t0+dt);o.stop(t0+dt+.3)})}catch(e){}
   try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(e){}}
 /* ---------- push server: rest-end notification with the screen locked ---------- */
-const PUSH_URL='__PUSH_URL__';
+const PUSH_URL='https://mi-entreno-push.aniebla12.workers.dev';
 const pushCapable=()=>{try{return /^https:/.test(PUSH_URL)&&'serviceWorker' in navigator&&'PushManager' in window&&location.protocol==='https:'&&!/claude/.test(location.hostname)}catch(e){return false}};
 let PUSH=(()=>{try{return JSON.parse(localStorage.getItem('entreno.push'))||{}}catch(e){return{}}})();
 const savePush=()=>{try{localStorage.setItem('entreno.push',JSON.stringify(PUSH))}catch(e){}};
