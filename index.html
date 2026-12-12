@@ -747,7 +747,7 @@ function toggleSet(btn){
 }
 
 /* ---------- rest timer ---------- */
-let tEnd=0,tTick=null,tOut=null,AC=null,WL=null,tDone=false;
+let tPre=null,tEnd=0,tTick=null,tOut=null,AC=null,WL=null,tDone=false;
 function unlockAudio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
 function beep(){if(S.prefs.sound===false)return;
   try{const t0=AC.currentTime;[0,.35,.7].forEach(dt=>{const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=988;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.001,t0+dt);g.gain.exponentialRampToValueAtTime(.5,t0+dt+.02);g.gain.exponentialRampToValueAtTime(.001,t0+dt+.28);o.start(t0+dt);o.stop(t0+dt+.3)})}catch(e){}
@@ -767,6 +767,10 @@ async function pushEnable(){
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(key)});
     PUSH={on:true,key,sub:sub.toJSON()};savePush();toast('Avisos con pantalla bloqueada activados');render();
   }catch(e){toast('No se pudo activar: revisa la conexión')}}
+async function pushRefresh(){try{if(!pushOn()||Notification.permission!=='granted')return;const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+  if(!sub){const{key}=await(await fetch(PUSH_URL+'/key')).json();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(key)});PUSH.key=key}
+  const j=sub.toJSON();if(j.endpoint!==(PUSH.sub&&PUSH.sub.endpoint)){PUSH.sub=j;savePush()}}catch(e){}}
+setTimeout(pushRefresh,1500);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pushRefresh()});
 function pushOff(){PUSH.on=false;savePush();render()}
 function pushSend(path,at){if(!pushOn())return;try{fetch(PUSH_URL+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sub:PUSH.sub,at}),keepalive:true}).catch(()=>{})}catch(e){}}
 /* Android: hand the rest to the phone's own Clock timer (experimental) */
@@ -787,10 +791,11 @@ function endRest(){if(tDone||!tEnd)return;tDone=true;clearInterval(tTick);clearT
   const late=Date.now()-tEnd>3000;
   if(!late){beep();if(document.hidden&&!pushOn())notifyEnd()}
   setTimeout(()=>{if(tDone){stopTimer()}},8000)}
+function armPre(){clearTimeout(tPre);if(!pushOn())return;tPre=setTimeout(()=>{if(document.visibilityState==='visible'&&tEnd&&!tDone)pushSend('/cancel')},Math.max(0,tEnd-Date.now()-1200))}
 function startTimer(sec){tEnd=Date.now()+sec*1000;tDone=false;$('#timer').classList.remove('hide');document.body.classList.add('timing');$('#tin').classList.remove('end');
-  clearInterval(tTick);clearTimeout(tOut);tTick=setInterval(tick,250);tOut=setTimeout(endRest,sec*1000+50);wakeOn();pushSend('/schedule',tEnd);tick()}
-function stopTimer(){if(tEnd&&!tDone)pushSend('/cancel');clearInterval(tTick);clearTimeout(tOut);tEnd=0;tDone=false;wakeOff();$('#timer').classList.add('hide');document.body.classList.remove('timing')}
-function shiftTimer(ms){if(!tEnd||tDone)return;tEnd+=ms;clearTimeout(tOut);tOut=setTimeout(endRest,Math.max(0,tEnd-Date.now())+50);pushSend('/schedule',tEnd);tick()}
+  clearInterval(tTick);clearTimeout(tOut);tTick=setInterval(tick,250);tOut=setTimeout(endRest,sec*1000+50);wakeOn();pushSend('/schedule',tEnd);armPre();tick()}
+function stopTimer(){if(tEnd&&!tDone)pushSend('/cancel');clearTimeout(tPre);clearInterval(tTick);clearTimeout(tOut);tEnd=0;tDone=false;wakeOff();$('#timer').classList.add('hide');document.body.classList.remove('timing')}
+function shiftTimer(ms){if(!tEnd||tDone)return;tEnd+=ms;clearTimeout(tOut);tOut=setTimeout(endRest,Math.max(0,tEnd-Date.now())+50);pushSend('/schedule',tEnd);armPre();tick()}
 function tick(){if(!tEnd||tDone)return;const left=Math.round((tEnd-Date.now())/1000);
   if(left<=0){endRest();return}
   $('#tnum').innerHTML=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}<small>Descanso</small>`}
