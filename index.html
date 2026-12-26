@@ -216,7 +216,7 @@ const ADJ={
   })}};
 const ADJC={};
 const verOf=p=>(S.prefs.ver||{})[p]||'adj';
-function rebuild(){for(const p in P0)P[p]=verOf(p)==='adj'?(ADJC[p]||(ADJC[p]=(()=>{const c=JSON.parse(JSON.stringify(P0[p]));ADJ[p].fn(c);return c})())):P0[p]}
+function rebuild(){for(const p in P0)P[p]=verOf(p)==='adj'?(ADJC[p]||(ADJC[p]=(()=>{const c=JSON.parse(JSON.stringify(P0[p]));ADJ[p].fn(c);return c})())):P0[p];for(const p in P)P[p].blocks.forEach(bl=>bl.days.forEach((dy,d)=>dy.ex.forEach((x,e)=>{x._d=d;x._e=e})))}
 const ORDER=['fuerza','grasa','hipertrofia'];
 const COL={fuerza:'#d7263d',grasa:'#e3a812',hipertrofia:'#1f5fd1'};
 const LS='entreno.v1';
@@ -228,10 +228,10 @@ const CAT={
 'TRACCION VERTICAL':['DOMINADA NEUTRA','DOMINADA PRONA','JALÓN AL PECHO AGARRE NORMAL','JALÓN AL PECHO AGARRE NEUTRO','JALÓN EN MÁQUINA','JALÓN CON GOMA'],
 'TRACCION HORIZONTAL':['REMO CON BARRA','REMO CON MANCUERNA','REMO PENDLEY','REMO INVERTIDO','REMO GIRONDA','SEAL ROW'],
 'AISLAMIENTO DORSAL':['PULL IN','PULL OVER POLEA ALTA','PULL OVER UNILATERAL','REMO GIRONDA UNILATERAL','JALÓN UNILATERAL'],
-'EV ENFASIS CUADRICEPS':['SENTADILLA FRONTAL','PIN SQUAT','SENTADILLA BÚLGARA (MODO CUÁDRICEPS)','SENTADILLA MULTIPOWER','SENTADILLA LANDMINE'],
+'EV ENFASIS CUADRICEPS':['SENTADILLA FRONTAL','PIN SQUAT','SENTADILLA BÚLGARA (MODO CUÁDRICEPS)','SENTADILLA MULTIPOWER','SENTADILLA LANDMINE','PRENSA','SENTADILLA BÚLGARA CON MANCUERNAS'],
 'EV ENFASIS GLUTEOS':['SENTADILLA TRASERA BARRA BAJA','PESO MUERTO','PESO MUERTO SUMO','SENTADILLA BÚLGARA GLÚTEOS','ZANCADAS CON BANDA ELÁSTICA'],
 'EMPUJE HORIZONTAL|P':['HIP THRUST','HIP THRUST UNILATERAL','PUENTE GLÚTEO','PULL THROUGH','PUENTE GLÚTEO UNILATERAL'],
-'AISLAMIENTO CUADRICEPS':['EXTENSIONES DE RODILLA EN MÁQUINA','SENTADILLA SISSY','PRENSA UNILATERAL'],
+'AISLAMIENTO CUADRICEPS':['EXTENSIONES DE RODILLA EN MÁQUINA','SENTADILLA SISSY','PRENSA','PRENSA UNILATERAL'],
 'AISLAMIENTO GLUTEO':['FROG PUMP','MONSTER WALK','HIPEREXTENSIONES DE GLÚTEO','PATADA DE GLÚTEO'],
 'AISLAMIENTO ISQUIOSURAL':['PESO MUERTO RUMANO CON MANCUERNAS','PESO MUERTO RUMANO LANDMINE','SLIDE CURL CON TOALLA','FLEXIÓN DE RODILLA TUMBADO','FLEXIÓN DE RODILLA SENTADO'],
 'BICEPS':['CURL DE BÍCEPS CON BARRA','CURL DE BÍCEPS ARAÑA','CURL DE BÍCEPS EN BANCO INCLINADO','CURL DE BÍCEPS CON BARRA Z'],
@@ -240,7 +240,7 @@ const CAT={
 'DELTOIDES LATERAL':['ELEVACIONES LATERALES CON MANCUERNA','ELEVACIONES LATERALES EN POLEA BAJA','ELEVACIONES LATERALES EN BANCO INCLINADO'],
 'DELTOIDES POSTERIOR':['PÁJAROS CON MANCUERNA','FACE PULL','PÁJAROS EN MÁQUINA'],
 'ACCESORIO BANCA':['BOARD PRESS PRIMERA MITAD','PIN PRESS PRIMERA MITAD','PRESS DE BANCA CON PARADA LARGA'],
-'ACCESORIO SENTADILLA':['BOX SQUAT','PIN SQUAT PRIMERA MITAD','SENTADILLA CON PAUSA ABAJO','SENTADILLA PARCIAL'],
+'ACCESORIO SENTADILLA':['BOX SQUAT','PIN SQUAT PRIMERA MITAD','SENTADILLA CON PAUSA ABAJO','SENTADILLA PARCIAL','PRENSA','SENTADILLA BÚLGARA CON MANCUERNAS'],
 'ACCESORIO PESO MUERTO':['PESO MUERTO CON DÉFICIT','PESO MUERTO CON PARADA ABAJO','PESO MUERTO PARCIAL','RACK PULL']};
 CAT['AISLAMIENTO PECHO']=CAT['AISLAMIENTO PECTORAL'];CAT['VARIANTE PRESS DE BANCA']=CAT['EMPUJE HORIZONTAL|T'];CAT['VARIANTE SENTADILLA']=CAT['ACCESORIO SENTADILLA'];CAT['VARIANTE PESO MUERTO']=CAT['AISLAMIENTO ISQUIOSURAL'];CAT['TRABAJO ESCAPULAR']=CAT['DELTOIDES POSTERIOR'];
 
@@ -269,7 +269,26 @@ function rpePct(r,rpe){const n=r+(10-rpe);if(n<=1)return 1;if(n>=8)return Math.m
 const e1rm=(k,r,rir)=>{const n=r+(rir||0);return k>0&&r>0&&n<37?k*36/(37-n):null};
 /* personal defaults: chest press on Torso 2 is done on the machine */
 function defName(p,b,d,e){const dy=P[p].blocks[b].days[d],x=dy.ex[e];if(norm(dy.n)==='TORSO 2'&&/^(EMPUJE HORIZONTAL|VARIANTE PRESS DE BANCA)$/.test(norm(x.slot)))return'PRESS DE BANCA EN MÁQUINA';return x.name||null}
-function exName(p,b,d,e){return pst(p).names[nkey(b,d,e)]||defName(p,b,d,e)}
+/* optional swap of barbell squats and Romanian deadlifts; what is already logged keeps its name */
+const SWAPS=[[/^PESO MUERTO RUMANO/,['FLEXIÓN DE RODILLA TUMBADO','FLEXIÓN DE RODILLA SENTADO','PUENTE GLÚTEO']],
+ [/^(SENTADILLA|SENTADILLA (TRASERA|FRONTAL|PARCIAL|LANDMINE|MULTIPOWER|CON PAUSA).*|BOX SQUAT|PIN SQUAT.*)$/,['PRENSA','SENTADILLA BÚLGARA CON MANCUERNAS','EXTENSIONES DE RODILLA EN MÁQUINA']]];
+const swapRule=n=>n&&SWAPS.find(([re])=>re.test(norm(n)));
+function swapTo(p,b,d,e){
+  if(!S.prefs.swapSq||pst(p).names[nkey(b,d,e)]||!swapRule(defName(p,b,d,e)))return null;
+  const exs=P[p].blocks[b].days[d].ex,base=i=>pst(p).names[nkey(b,d,i)]||defName(p,b,d,i);
+  const used=new Set();exs.forEach((_,i)=>{const n=base(i);if(n&&(pst(p).names[nkey(b,d,i)]||!swapRule(n)))used.add(norm(n))});
+  for(let i=0;i<=e;i++){if(pst(p).names[nkey(b,d,i)])continue;const r=swapRule(defName(p,b,d,i));if(!r)continue;
+    const c=r[1].find(n=>!used.has(norm(n)))||r[1][0];used.add(norm(c));if(i===e)return c}
+  return null}
+const keepOf=(p,w,d,e)=>(pst(p).keep||{})[ekey(w,d,e)];
+function exName(p,b,d,e,w){const k=w&&keepOf(p,w,d,e);if(k)return k.n;return pst(p).names[nkey(b,d,e)]||swapTo(p,b,d,e)||defName(p,b,d,e)}
+function isSwap(p,w,x){const k=keepOf(p,w,x._d,x._e);return k?!!k.s:!!swapTo(p,blockOf(w),x._d,x._e)}
+function setSwap(on){ORDER.forEach(p=>{const st=S.progs[p];if(!st)return;let ch=false;
+    Object.keys(st.log||{}).forEach(key=>{const m=key.match(/^w(\d+)d(\d+)e(\d+)$/);if(!m||(st.keep||{})[key]||!(st.log[key]||[]).some(s=>s&&s.ok))return;
+      const w=+m[1],d=+m[2],e=+m[3],x=P[p].blocks[blockOf(w)].days[d].ex[e];if(!x)return;const n=exName(p,blockOf(w),d,e,w);if(!n)return;
+      (st.keep||(st.keep={}))[key]={n,s:isSwap(p,w,x)?1:0};ch=true});
+    if(ch)touch(p)});
+  S.prefs.swapSq=on;touch('prefs')}
 function catFor(p,b,d,e){const x=P[p].blocks[b].days[d].ex[e];const s=norm(x.slot);const pier=/^PIERNA/i.test(P[p].blocks[b].days[d].n);return CAT[s+'|'+(pier?'P':'T')]||CAT[s]||[]}
 function sessionsDone(p){return Object.keys(pst(p).done).length}
 /* ---------- 3-day weeks: two days merged into one session ---------- */
@@ -292,7 +311,10 @@ function mergedList(p,w){
   const A=pick(a),C=pick(c),list=[];for(let i=0;i<3;i++){if(A.keep[i])list.push(A.keep[i]);if(C.keep[i])list.push(C.keep[i])}
   return{list,drop:A.drop.concat(C.drop)};
 }
-function entOf(p,w,x){const en=x.w[wkOf(w)];if(!en||!(pst(p).deload||{})[w])return en;
+function entOf(p,w,x){let en=x.w[wkOf(w)];
+  if(en&&isSwap(p,w,x)){en=Object.assign({},en);if(en.rpe!=null){en.rir=10-en.rpe;delete en.rpe}['t','to','test','lo','hi'].forEach(k=>delete en[k]);
+    en.r=Math.max(en.r||10,8);en.s=Math.min(4,Math.max(2,en.s||2));en.rir=Math.max(en.rir??2,2);en.sw=1}
+  if(!en||!(pst(p).deload||{})[w])return en;
   const c=Object.assign({},en);c.s=Math.max(1,Math.ceil((en.s||1)/2));if(c.rir!=null)c.rir=Math.max(c.rir,3);if(c.rpe!=null)c.rpe=Math.min(c.rpe,7);
   if(c.lo)c.lo*=.9;if(c.hi)c.hi*=.9;delete c.t;delete c.test;delete c.to;c.dl=1;return c}
 function sessionItems(p,w,d){if(d===MERGED)return mergedList(p,w).list;const k=wkOf(w);return P[p].blocks[blockOf(w)].days[d].ex.map((x,e)=>({d,e,x})).filter(o=>o.x.w[k]&&!hidden(o.x)).sort((a,c)=>(a.x.ord??a.e)-(c.x.ord??c.e)).map(({d,e})=>({d,e}))}
@@ -353,7 +375,7 @@ function autoUpdate(p,w,d){
   const st=pst(p),b=blockOf(w),dk=dkey(w,d),names=loadedNames(p),out=[];
   const al=(st.autoLog||(st.autoLog={}))[dk]||(st.autoLog[dk]={});
   P[p].blocks[b].days[d].ex.forEach((x,e)=>{
-    const ent=entOf(p,w,x),nm=exName(p,b,d,e);if(!ent||!nm)return;const key=norm(nm);if(!names.has(key))return;
+    const ent=entOf(p,w,x),nm=exName(p,b,d,e,w);if(!ent||!nm)return;const key=norm(nm);if(!names.has(key))return;
     const T=tgtRIR(ent)??0;
     const v=(st.log[ekey(w,d,e)]||[]).filter(s=>s&&s.ok).map(s=>e1rm(pnum(s.k),pnum(s.r),pnum(s.i)??T)).filter(Boolean).sort((a,c)=>a-c);
     if(!v.length)return;
@@ -380,7 +402,7 @@ function lastTime(p,name,w,dExcl){
   for(let ww=w;ww>=1;ww--){const b=blockOf(ww);
     for(let d=3;d>=0;d--){if(ww===w&&d>=dExcl)continue;
       const exs=P[p].blocks[b].days[d].ex;
-      for(let e=0;e<exs.length;e++){const nm=exName(p,b,d,e);if(!nm||norm(nm)!==n)continue;
+      for(let e=0;e<exs.length;e++){const nm=exName(p,b,d,e,ww);if(!nm||norm(nm)!==n)continue;
         const sets=(st.log[ekey(ww,d,e)]||[]).filter(s=>s&&s.ok&&pnum(s.k)!=null);
         if(sets.length)return{w:ww,sets}}}}
   return null;
@@ -433,7 +455,7 @@ function renderTrain(){
   if(blk.note)h+=`<div class="note">${esc(blk.note)}</div>`;
   sessionItems(p,w,cd).forEach(({d,e})=>{
     const x=blk.days[d].ex[e],ent=entOf(p,w,x);if(!ent)return;
-    const name=exName(p,b,d,e);
+    const name=exName(p,b,d,e,w);
     const log=st.log[ekey(w,d,e)]||[];
     const nSets=Math.max(ent.s||1,log.length);
     const tg=target(p,x,ent,name);
@@ -457,7 +479,7 @@ function renderTrain(){
     }
     const allOk=log.length&&log.slice(0,ent.s||1).every(s=>s&&s.ok)&&log.length>=(ent.s||1);
     h+=`<article class="ex ${allOk?'alldone':''}" data-d="${d}" data-e="${e}" data-rest="${rest||120}">
-      ${cd===MERGED?`<div class="slot">De ${esc(nice(blk.days[d].n))}</div>`:''}${x.add?`<div class="slot" style="color:var(--acc);font-weight:600">Añadido en la versión ajustada</div>`:''}
+      ${cd===MERGED?`<div class="slot">De ${esc(nice(blk.days[d].n))}</div>`:''}${ent.sw?`<div class="slot" style="color:var(--acc);font-weight:600">Sustituye a ${esc(nice(defName(p,b,d,e)))}</div>`:''}${x.add&&!ent.sw?`<div class="slot" style="color:var(--acc);font-weight:600">Añadido en la versión ajustada</div>`:''}
       ${name&&norm(name)===norm(x.slot)?'':`<div class="slot">${esc(slotLabel(x.slot))}</div>`}
       <button class="nm ${name?'':'empty'}" data-act="pick">${name?esc(nice(name)):'Elige el ejercicio'}</button>
       <div class="rx"><span class="big">${ent.s??'–'} × ${ent.r??'–'}</span>${chips}</div>
@@ -477,7 +499,7 @@ function renderTrain(){
   document.querySelectorAll('.ex').forEach(updCard);
 }
 function updCard(card){
-  const p=S.prefs.prog,{w}=pos(),d=+card.dataset.d,e=+card.dataset.e,b=blockOf(w),x=P[p].blocks[b].days[d].ex[e],ent=entOf(p,w,x),name=exName(p,b,d,e);
+  const p=S.prefs.prog,{w}=pos(),d=+card.dataset.d,e=+card.dataset.e,b=blockOf(w),x=P[p].blocks[b].days[d].ex[e],ent=entOf(p,w,x),name=exName(p,b,d,e,w);
   const tg=target(p,x,ent,name),last=name?lastTime(p,name,w,d):null,rows=card.querySelectorAll('.sr[data-i]');
   rows.forEach(row=>{const i=+row.dataset.i,inp=row.querySelector('[data-f=k]');if(!row.classList.contains('on'))inp.placeholder=phK(p,w,d,e,i,ent,tg,last)});
   const h=adjHint(p,w,d,e,ent,rows.length),el=card.querySelector('[data-adj]');el.innerHTML=h;el.classList.toggle('hide',!h);
@@ -489,7 +511,7 @@ function updE1(card){
   let best=null;
   log.forEach(s=>{if(!s)return;const k=pnum(s.k),r=pnum(s.r),i=pnum(s.i)??ent.rir??(ent.rpe!=null?10-ent.rpe:0);const v=k&&r?e1rm(k,r,i):null;if(v&&(!best||v>best))best=v});
   const el=card.querySelector('[data-e1]');
-  const name=exName(p,b,d,e);
+  const name=exName(p,b,d,e,w);
   el.innerHTML=best&&name?`1RM est. <b>${fmt(rnd(best))} kg</b> <button class="lnk" data-act="setrm" data-v="${rnd(best)}">Usar</button>`:'';
 }
 
@@ -530,7 +552,7 @@ function e1Series(p){
   const st=pst(p),series={},order=[];
   for(let w=1;w<=12;w++){const b=blockOf(w);
     P[p].blocks[b].days.forEach((dy,d)=>dy.ex.forEach((x,e)=>{
-      const nm=exName(p,b,d,e);if(!nm)return;const key=norm(nm);const ent=entOf(p,w,x);if(!ent)return;
+      const nm=exName(p,b,d,e,w);if(!nm)return;const key=norm(nm);const ent=entOf(p,w,x);if(!ent)return;
       (st.log[ekey(w,d,e)]||[]).forEach(s=>{if(!s||!s.ok)return;const k=pnum(s.k),r=pnum(s.r);if(!k||!r)return;
         const v=e1rm(k,r,pnum(s.i)??tgtRIR(ent)??0);if(!v)return;
         if(!series[key]){series[key]={name:nm,pts:{},top:null};order.push(key)}
@@ -624,6 +646,7 @@ function renderSet(){
    <div class="row"><label>Ajustar cargas con mi rendimiento<small>Sugiere la carga de cada serie y actualiza tu 1RM al acabar la sesión</small></label><span class="seg"><button data-act="auto" data-v="1" aria-pressed="${S.prefs.auto!==false}">Sí</button><button data-act="auto" data-v="0" aria-pressed="${S.prefs.auto===false}">No</button></span></div>
    ${Object.keys(GRP).map(g=>`<div class="row"><label>${GRP[g].n}<small>${GRP[g].s}</small></label><span class="seg"><button data-act="grp" data-g="${g}" data-v="0" aria-pressed="${!isHid(g)}">Hacer</button><button data-act="grp" data-g="${g}" data-v="1" aria-pressed="${isHid(g)}">Quitar</button></span></div>`).join('')}
    <div class="row"><label>Aviso al acabar el descanso<small>Pitido, vibración y notificación</small></label><span class="seg"><button data-act="sound" data-v="1" aria-pressed="${S.prefs.sound!==false}">Sí</button><button data-act="sound" data-v="0" aria-pressed="${S.prefs.sound===false}">No</button></span></div>
+   <div class="row"><label>Cambiar sentadilla y rumano<small>Prensa o búlgara con mancuernas, y curl femoral. Tu historial no cambia</small></label><span class="seg"><button data-act="swap" data-v="1" aria-pressed="${!!S.prefs.swapSq}">Sí</button><button data-act="swap" data-v="0" aria-pressed="${!S.prefs.swapSq}">No</button></span></div>
    <div class="row"><label>Pantalla encendida en el descanso<small>Así el aviso salta seguro aunque no toques el móvil</small></label><span class="seg"><button data-act="wake" data-v="1" aria-pressed="${S.prefs.wake!==false}">Sí</button><button data-act="wake" data-v="0" aria-pressed="${S.prefs.wake===false}">No</button></span></div>
    ${pushCapable()?`<div class="row"><label>Aviso con la pantalla bloqueada<small>${pushOn()?'Activado: al acabar el descanso te llega una notificación aunque bloquees el móvil (necesita conexión)':'Te avisa al acabar el descanso aunque el móvil esté bloqueado'}</small></label>${pushOn()?`<button class="btn" data-act="pushOff">Desactivar</button>`:`<button class="btn" data-act="pushOn">Activar</button>`}</div>
    ${pushOn()?`<div class="row"><span>Probar: bloquea el móvil y espera 15 s</span><button class="btn" data-act="pushTest">Probar</button></div>`:''}`:''}
@@ -661,7 +684,7 @@ let pickCtx=null;
 function openPick(d,e){
   const p=S.prefs.prog,{w}=pos(),b=blockOf(w),x=P[p].blocks[b].days[d].ex[e];
   pickCtx={b,d,e};
-  const cur=exName(p,b,d,e),opts=catFor(p,b,d,e).slice();
+  const cur=exName(p,b,d,e,w),opts=catFor(p,b,d,e).slice();
   if(x.name&&!opts.some(o=>norm(o)===norm(x.name)))opts.unshift(x.name);
   openSheet(`<h3>${esc(slotLabel(x.slot))}</h3><p class="sync" style="margin:0 0 6px">Se aplica a las 4 semanas de este bloque.</p>
   ${opts.map(o=>`<button class="opt" data-act="choose" data-v="${esc(o)}" aria-current="${cur&&norm(cur)===norm(o)}"><span>${esc(nice(o))}${x.name&&norm(o)===norm(x.name)?'<small>El de tu plan</small>':''}</span></button>`).join('')}
@@ -684,10 +707,10 @@ document.addEventListener('click',ev=>{
   if(a==='prog'){S.prefs.prog=t.dataset.p;touch('prefs');closeSheet();view='train';render();scrollTo(0,0);return}
   if(a==='pick'){const c=t.closest('.ex');openPick(+c.dataset.d,+c.dataset.e);return}
   if(a==='choose'||a==='chooseOwn'){const v=a==='choose'?t.dataset.v:$('#own').value.trim();if(!v)return;const{b,d,e}=pickCtx,x=P[p].blocks[b].days[d].ex[e];
-    const dn=defName(p,b,d,e);if(dn&&norm(v)===norm(dn))delete pst(p).names[nkey(b,d,e)];else pst(p).names[nkey(b,d,e)]=v.toUpperCase();touch(p);closeSheet();render();return}
+    if(pst(p).keep)delete pst(p).keep[ekey(pos().w,d,e)];const dn=defName(p,b,d,e);if(dn&&norm(v)===norm(dn)&&!(S.prefs.swapSq&&swapRule(dn)))delete pst(p).names[nkey(b,d,e)];else pst(p).names[nkey(b,d,e)]=v.toUpperCase();touch(p);closeSheet();render();return}
   if(a==='add'){const card=t.closest('.ex'),e=+card.dataset.e,{w}=pos(),d=+card.dataset.d,k=ekey(w,d,e),st=pst(p);const ent=entOf(p,w,P[p].blocks[blockOf(w)].days[d].ex[e]);
     const arr=st.log[k]||(st.log[k]=[]);while(arr.length<Math.max(ent.s||1,arr.length))arr.push(null);arr.push({});touch(p);render();return}
-  if(a==='setrm'){const card=t.closest('.ex'),{w}=pos(),nm=exName(p,blockOf(w),+card.dataset.d,+card.dataset.e);pst(p).rm[norm(nm)]=+t.dataset.v;touch(p);toast(`1RM de ${nice(nm)}: ${fmt(+t.dataset.v)} kg`);render();return}
+  if(a==='setrm'){const card=t.closest('.ex'),{w}=pos(),nm=exName(p,blockOf(w),+card.dataset.d,+card.dataset.e,w);pst(p).rm[norm(nm)]=+t.dataset.v;touch(p);toast(`1RM de ${nice(nm)}: ${fmt(+t.dataset.v)} kg`);render();return}
   if(a==='finish'){const{w,d}=pos(),st=pst(p),ds=realDays(p,w,d);const ch=ds.flatMap(dd=>autoUpdate(p,w,dd));ds.forEach(dd=>st.done[dkey(w,dd)]=Date.now());st.pos=nextUndone(p);touch(p);stopTimer();render();scrollTo(0,0);
     if(ch.length)openSheet(`<h3>Sesión guardada</h3><p>Con lo que has hecho hoy, tu 1RM de trabajo queda así. Las cargas de las próximas sesiones ya salen de estos valores.</p><div class="box">${ch.map(c=>`<div class="row"><span>${esc(nice(c.nm))}</span><b class="num" style="font-size:20px;white-space:nowrap">${c.from!=null?fmt(c.from)+' → ':''}${fmt(c.to)} kg</b></div>`).join('')}</div><div class="sact"><button class="btn" data-act="close">Vale</button></div>`);
     else toast('Sesión guardada');return}
@@ -714,6 +737,7 @@ document.addEventListener('click',ev=>{
   if(a==='pushOn'){pushEnable();return}
   if(a==='pushOff'){pushOff();return}
   if(a==='pushTest'){pushSend('/schedule',Date.now()+15000);toast('Bloquea el móvil: en 15 s llega el aviso');return}
+  if(a==='swap'){const on=t.dataset.v==='1';if(on!==!!S.prefs.swapSq){setSwap(on);render();toast(on?'Ejercicios cambiados':'Ejercicios originales')}return}
   if(a==='wake'){S.prefs.wake=t.dataset.v==='1';touch('prefs');if(S.prefs.wake===false)wakeOff();render();return}
   if(a==='notif'){unlockAudio();try{Notification.requestPermission().then(()=>render())}catch(e){}return}
   if(a==='notifTest'){unlockAudio();beep();toast('Bloquea la pantalla: en 5 s llega la notificación');setTimeout(notifyEnd,5000);return}
