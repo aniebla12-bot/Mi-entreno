@@ -375,23 +375,51 @@ function adjHint(p,w,d,e,ent,nSets){
 }
 /* end of session: update the 1RM of each loaded exercise with the day's sets */
 function loadedNames(p){const s=new Set();P[p].blocks.forEach((bl,b)=>bl.days.forEach((dy,d)=>dy.ex.forEach((x,e)=>{const nm=exName(p,b,d,e);if(nm&&x.w.some(en=>en&&(en.lo||en.hi||en.rpe!=null)))s.add(norm(nm))})));return s}
-function autoUpdate(p,w,d){
-  if(S.prefs.auto===false||(pst(p).deload||{})[w])return[];
-  const st=pst(p),b=blockOf(w),dk=dkey(w,d),names=loadedNames(p),out=[];
-  const al=(st.autoLog||(st.autoLog={}))[dk]||(st.autoLog[dk]={});
+/* rises follow the day's sets; one weak day never lowers the 1RM, only two in a row, and by 2.5 % at most.
+   A day is weak when even its best set is more than 2.5 % under the current 1RM. */
+const RMUP=1.075,RMDOWN=.975;
+function rmRule(base,own,s,prev){
+  if(!own||base==null)return{to:rnd(s.med),weak:0};
+  if(s.med>base)return{to:rnd(Math.min(base*RMUP,s.med)),weak:0};
+  if(s.best>=base*RMDOWN)return{to:base,weak:0};
+  if(prev&&prev.weak)return{to:Math.min(base,rnd(Math.max(base*RMDOWN,s.best,prev.best||0))),weak:0,low:1};
+  return{to:base,weak:1};
+}
+function dayE1(p,w,d){ /* {key:{nm,x,med,best}} from the sets logged that day */
+  const st=pst(p),b=blockOf(w),names=loadedNames(p),o={};
   P[p].blocks[b].days[d].ex.forEach((x,e)=>{
     const ent=entOf(p,w,x),nm=exName(p,b,d,e,w);if(!ent||!nm)return;const key=norm(nm);if(!names.has(key))return;
     const T=tgtRIR(ent)??0;
     const v=(st.log[ekey(w,d,e)]||[]).filter(s=>s&&s.ok).map(s=>e1rm(pnum(s.k),pnum(s.r),pnum(s.i)??T)).filter(Boolean).sort((a,c)=>a-c);
     if(!v.length)return;
-    const med=v.length%2?v[(v.length-1)/2]:(v[v.length/2-1]+v[v.length/2])/2;
+    o[key]={nm,x,med:v.length%2?v[(v.length-1)/2]:(v[v.length/2-1]+v[v.length/2])/2,best:v[v.length-1]}});
+  return o;
+}
+function prevRec(p,key,dk){const st=pst(p);let r=null,ts=-1;for(const k in st.autoLog||{}){const a=st.autoLog[k][key],q=st.done[k];if(k===dk||!a||!q)continue;if(q>ts){ts=q;r=a}}return r}
+function autoUpdate(p,w,d){
+  if(S.prefs.auto===false||(pst(p).deload||{})[w])return[];
+  const st=pst(p),dk=dkey(w,d),out=[],day=dayE1(p,w,d);
+  const al=(st.autoLog||(st.autoLog={}))[dk]||(st.autoLog[dk]={});
+  for(const key in day){const s=day[key];
     const own=al[key]?al[key].own:st.rm[key]!=null;
-    const base=al[key]?al[key].from:(pnum(st.rm[key])??(norm(x.name||'')===key?x.rm:null));
-    const nv=rnd(own&&base?Math.min(base*1.075,Math.max(base*.925,med)):med);
-    al[key]={from:base,to:nv,own};st.rm[key]=nv;
-    if(base==null||Math.abs(nv-base)>=(S.prefs.round||.5))out.push({nm,from:base,to:nv});
-  });
+    const base=al[key]?al[key].from:(pnum(st.rm[key])??(norm(s.x.name||'')===key?s.x.rm:null));
+    const r=rmRule(base,own,s,prevRec(p,key,dk));
+    al[key]={from:base,to:r.to,own,best:s.best,weak:r.weak};st.rm[key]=r.to;
+    if(r.weak||base==null||Math.abs(r.to-base)>=(S.prefs.round||.5))out.push({nm:s.nm,from:base,to:r.to,weak:r.weak});
+  }
   return out;
+}
+/* once per program: replay past sessions with the rule above, to undo drops made by the old one */
+function rmReplay(p){
+  const st=S.progs[p];if(!st||st.rmV)return 0;st.rmV=2;let n=0;const cur={};
+  Object.keys(st.autoLog||{}).filter(k=>st.done[k]).sort((a,b)=>st.done[a]-st.done[b]).forEach(dk=>{
+    const m=dk.match(/^w(\d+)d(\d+)$/);if(!m)return;const day=dayE1(p,+m[1],+m[2]),al=st.autoLog[dk];
+    for(const key in al){const a=al[key],s=day[key],c=cur[key],old=a.to;
+      if(c&&a.from===c.old)a.from=c.to; /* same chain; otherwise it was edited by hand */
+      if(s){const r=rmRule(a.from,a.own,s,c&&c.rec);a.to=r.to;a.weak=r.weak;a.best=s.best}
+      cur[key]={old,to:a.to,rec:a}}});
+  for(const key in cur)if(pnum(st.rm[key])===cur[key].old&&cur[key].to!==cur[key].old){st.rm[key]=cur[key].to;n++}
+  saveLocal();return n;
 }
 function protocol(ent){
   const t=ent.t;
@@ -644,7 +672,7 @@ function renderSet(){
   h+=`<h2>Versión del plan · ${esc(P[p].name)}</h2><div class="box" style="padding:12px 14px"><div class="row" style="padding-top:0"><span>Usar</span><span class="seg"><button data-act="ver" data-v="orig" aria-pressed="${!ad}">Original</button><button data-act="ver" data-v="adj" aria-pressed="${ad}">Ajustada</button></span></div>
   <p style="margin:8px 0 4px;font-weight:600">Cambios de la versión ajustada:</p><ul style="margin:0;padding-left:20px">${ADJ[p].chg.map(c=>`<li style="margin-bottom:4px">${esc(c)}</li>`).join('')}</ul>
   <p class="sync" style="margin:8px 0 0">Lo que ya tienes anotado se conserva en las dos versiones.</p></div>`;
-  h+=`<h2>Mis 1RM · ${esc(P[p].name)}</h2><p class="sync">Las cargas salen de estos valores con los porcentajes del plan. ${S.prefs.auto!==false?'Se actualizan solos al terminar cada sesión según tus series (como mucho un 7,5 % por sesión); puedes corregirlos a mano.':'Vacío = cargas de la hoja original.'}</p><div class="box">`;
+  h+=`<h2>Mis 1RM · ${esc(P[p].name)}</h2><p class="sync">Las cargas salen de estos valores con los porcentajes del plan. ${S.prefs.auto!==false?'Se actualizan solos al terminar cada sesión según tus series (suben como mucho un 7,5 % por sesión). Un día flojo no los baja: hacen falta dos seguidos, y entonces bajan como mucho un 2,5 %. Puedes corregirlos a mano.':'Vacío = cargas de la hoja original.'}</p><div class="box">`;
   h+=names.map(o=>`<div class="row"><label for="rm-${esc(o.k)}">${esc(nice(o.nm))}${o.def?`<small>En la hoja: ${fmt(o.def)} kg</small>`:''}</label><input id="rm-${esc(o.k)}" data-rm="${esc(o.k)}" inputmode="decimal" placeholder="${o.def?fmt(o.def):'kg'}" value="${esc(st.rm[o.k]??'')}"></div>`).join('')+`</div>`;
   h+=`<h2>Preferencias</h2><div class="box">
    <div class="row"><span>Redondear cargas a</span><span class="seg">${[.5,1,2.5].map(v=>`<button data-act="round" data-v="${v}" aria-pressed="${S.prefs.round===v}">${fmt(v)}</button>`).join('')}</span></div>
@@ -669,6 +697,7 @@ function renderSet(){
 let pendingRender=false;
 function render(){
   rebuild();
+  let fixed=0;ORDER.forEach(p=>{fixed+=rmReplay(p)});if(fixed)setTimeout(()=>toast(fixed===1?'1RM corregido: 1 ejercicio':`1RM corregidos: ${fixed} ejercicios`),400);
   if(!S.prefs.prog){renderPick();return}
   $('#top').classList.toggle('hide',view!=='train');
   document.body.dataset.prog=S.prefs.prog;
@@ -717,7 +746,7 @@ document.addEventListener('click',ev=>{
     const arr=st.log[k]||(st.log[k]=[]);while(arr.length<Math.max(ent.s||1,arr.length))arr.push(null);arr.push({});touch(p);render();return}
   if(a==='setrm'){const card=t.closest('.ex'),{w}=pos(),nm=exName(p,blockOf(w),+card.dataset.d,+card.dataset.e,w);pst(p).rm[norm(nm)]=+t.dataset.v;touch(p);toast(`1RM de ${nice(nm)}: ${fmt(+t.dataset.v)} kg`);render();return}
   if(a==='finish'){const{w,d}=pos(),st=pst(p),ds=realDays(p,w,d);const ch=ds.flatMap(dd=>autoUpdate(p,w,dd));ds.forEach(dd=>st.done[dkey(w,dd)]=Date.now());st.pos=nextUndone(p);touch(p);stopTimer();render();scrollTo(0,0);
-    if(ch.length)openSheet(`<h3>Sesión guardada</h3><p>Con lo que has hecho hoy, tu 1RM de trabajo queda así. Las cargas de las próximas sesiones ya salen de estos valores.</p><div class="box">${ch.map(c=>`<div class="row"><span>${esc(nice(c.nm))}</span><b class="num" style="font-size:20px;white-space:nowrap">${c.from!=null?fmt(c.from)+' → ':''}${fmt(c.to)} kg</b></div>`).join('')}</div><div class="sact"><button class="btn" data-act="close">Vale</button></div>`);
+    if(ch.length)openSheet(`<h3>Sesión guardada</h3><p>Con lo que has hecho hoy, tu 1RM de trabajo queda así. Las cargas de las próximas sesiones ya salen de estos valores.</p><div class="box">${ch.map(c=>`<div class="row"><span>${esc(nice(c.nm))}${c.weak?'<small style="display:block;color:var(--mute)">Día flojo: se mantiene. Solo baja si se repite la próxima vez.</small>':''}</span><b class="num" style="font-size:20px;white-space:nowrap">${c.weak?fmt(c.to):(c.from!=null?fmt(c.from)+' → ':'')+fmt(c.to)} kg</b></div>`).join('')}</div><div class="sact"><button class="btn" data-act="close">Vale</button></div>`);
     else toast('Sesión guardada');return}
   if(a==='reopen'){const{w,d}=pos();realDays(p,w,d).forEach(dd=>delete pst(p).done[dkey(w,dd)]);touch(p);render();return}
   if(a==='mode3'){const{w}=pos();if(mergeOf(p,w))return;const days=P[p].blocks[blockOf(w)].days,st=pst(p);
