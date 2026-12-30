@@ -203,7 +203,8 @@ const ADJ={
  hipertrofia:{chg:['Extensión de codo por encima de la cabeza en Torso 1 (tríceps 2 veces por semana y en posición estirada, que hipertrofia más que la patada).',
    'Curl en banco inclinado en Torso 2 (bíceps 2 veces por semana).',
    'Peso muerto rumano en Pierna 1 (más volumen de isquios, que iba justo para un avanzado).',
-   'Bloque 3: descansos de al menos 1\'30" en aislamiento y 2\'30" en multiarticulares (antes bajaban a 1\').'],
+   'Bloque 3: descansos de al menos 1\'30" en aislamiento y 2\'30" en multiarticulares (antes bajaban a 1\').',
+   'Bloque 2, primer ejercicio de Torso 1, Pierna 1 y Pierna 2: sin cluster. Semana 6: 4 × 6 a RPE 8, es decir, RIR 2 (antes 6 × 4). Semana 7: 4 × 5 a RPE 8 (antes 7 × 3 o 7 × 5). Mismo trabajo en menos tiempo.'],
   fn:pr=>pr.blocks.forEach((bl,b)=>{
     const D=n=>bl.days.find(d=>norm(d.n)===n),t1=D('TORSO 1'),t2=D('TORSO 2'),p1=D('PIERNA 1');
     const strip=en=>{['t','to','lo','hi','test'].forEach(k=>delete en[k]);if(en.rpe!=null){en.rir=Math.round(10-en.rpe);delete en.rpe}return en};
@@ -212,6 +213,8 @@ const ADJ={
     if(bic)t1.ex.push({slot:'TRÍCEPS',name:'EXTENSIÓN DE CODO POR ENCIMA DE LA CABEZA',rm:null,add:1,w:cp(bic,en=>{en.s=Math.max(2,(en.s||3)-1);return en})});
     if(tri)t2.ex.push({slot:'BÍCEPS',name:'CURL DE BÍCEPS EN BANCO INCLINADO',rm:null,add:1,w:cp(tri,en=>{en.s=Math.max(2,(en.s||3)-1);return en})});
     if(evg)p1.ex.push({slot:'VARIANTE PESO MUERTO',name:'PESO MUERTO RUMANO CON BARRA',rm:null,add:1,ord:2.5,w:cp(evg,en=>{en.s=Math.min(3,en.s||3);en.r=Math.min(en.r||10,10);en.rest=Math.max(en.rest||120,120);return en})});
+    if(b===1)bl.days.forEach(dy=>dy.ex.forEach(x=>{if(!x.w[1]||x.w[1].t!=='cl2')return;
+      [[1,6],[2,5]].forEach(([k,r])=>{const o=x.w[k];if(!o)return;const n=Object.assign({},o,{s:4,r,rpe:8,orig:o});delete n.rir;delete n.t;x.w[k]=n})}));
     if(b===2)bl.days.forEach(dy=>dy.ex.forEach(x=>{const iso=ISO.test(norm(x.slot));x.w.forEach(en=>{if(en)en.rest=Math.max(en.rest||0,iso?90:150)})}));
   })}};
 const ADJC={};
@@ -312,6 +315,8 @@ function mergedList(p,w){
   return{list,drop:A.drop.concat(C.drop)};
 }
 function entOf(p,w,x){let en=x.w[wkOf(w)];
+  /* sessions already finished with the original prescription keep it */
+  if(en&&en.orig&&pst(p).done[dkey(w,x._d)]){const rs=(pst(p).log[ekey(w,x._d,x._e)]||[]).filter(s=>s&&s.ok).map(s=>pnum(s.r)||0);if(rs.length&&Math.max(...rs)<=en.orig.r&&en.orig.r<en.r)en=en.orig}
   if(en&&isSwap(p,w,x)){en=Object.assign({},en);if(en.rpe!=null){en.rir=10-en.rpe;delete en.rpe}['t','to','test','lo','hi'].forEach(k=>delete en[k]);
     en.r=Math.max(en.r||10,8);en.s=Math.min(4,Math.max(2,en.s||2));en.rir=Math.max(en.rir??2,2);en.sw=1}
   if(!en||!(pst(p).deload||{})[w])return en;
